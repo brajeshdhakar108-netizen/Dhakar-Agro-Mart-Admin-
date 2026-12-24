@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DHAKAR AGRO MART Admin</title>
+<style>
+body{font-family:Arial;background:#f1f5f1;margin:0;padding:15px}
+header{background:#176b3a;color:white;padding:18px;border-radius:10px}
+.box{background:white;padding:16px;margin-top:15px;border-radius:10px}
+input,textarea,button{width:100%;padding:12px;margin:7px 0;box-sizing:border-box}
+button{background:#176b3a;color:white;border:0;border-radius:7px}
+.product{padding:12px;border:1px solid #ddd;margin:10px 0}
+img{max-width:90px;display:block}
+</style>
+</head>
+<body>
+<header>
+<h2>DHAKAR AGRO MART</h2>
+Admin Dashboard | Brajesh Dhakar
+</header>
+
+<div class="box" id="login">
+<h3>Admin Login</h3>
+<input id="email" placeholder="Admin Email">
+<input id="password" type="password" placeholder="Password">
+<button id="loginBtn">Login</button>
+<p id="loginMsg"></p>
+</div>
+
+<div id="dashboard" style="display:none">
+<div class="box">
+<h3>Add / Edit Product</h3>
+<input id="name" placeholder="Product Name">
+<input id="price" type="number" placeholder="Price">
+<input id="category" placeholder="Category">
+<textarea id="description" placeholder="Description"></textarea>
+<input id="imageUrl" placeholder="Image URL (https://...)">
+<button id="saveBtn">Save Product</button>
+<button id="logoutBtn">Logout</button>
+<p id="msg"></p>
+</div>
+
+<div class="box">
+<h3>My Products</h3>
+<div id="products">Loading...</div>
+</div>
+</div>
+
+<script type="module">
+import {initializeApp} from
+"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut}
+from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getFirestore,collection,addDoc,getDocs,doc,updateDoc,deleteDoc,serverTimestamp}
+from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const firebaseConfig={
+apiKey:"AIzaSyB-J86_hDz7_cjci6TjWRwOV08z-uiRpRg",
+authDomain:"dhakar-agro-mart.firebaseapp.com",
+projectId:"dhakar-agro-mart",
+storageBucket:"dhakar-agro-mart.firebasestorage.app",
+messagingSenderId:"949931757684",
+appId:"1:949931757684:web:b35c6542928ec4aa1f8121"
+};
+
+const ADMIN="brajeshdhakar108@gmail.com";
+const app=initializeApp(firebaseConfig);
+const auth=getAuth(app);
+const db=getFirestore(app);
+let editId=null;
+const $=id=>document.getElementById(id);
+
+$("loginBtn").onclick=async()=>{
+try{
+if($("email").value.trim().toLowerCase()!==ADMIN)
+throw Error("Wrong Admin Email");
+await signInWithEmailAndPassword(auth,$("email").value.trim(),$("password").value);
+}catch(e){$("loginMsg").textContent=e.message}
+};
+
+onAuthStateChanged(auth,async user=>{
+if(user && user.email.toLowerCase()===ADMIN){
+$("login").style.display="none";
+$("dashboard").style.display="block";
+loadProducts();
+}else{
+if(user) await signOut(auth);
+$("login").style.display="block";
+$("dashboard").style.display="none";
+}
+});
+
+$("logoutBtn").onclick=()=>signOut(auth);
+
+$("saveBtn").onclick=async()=>{
+try{
+const name=$("name").value.trim();
+if(!name) throw Error("Product name required");
+const imageUrl=$("imageUrl").value.trim();
+if(imageUrl && !imageUrl.startsWith("https://"))
+throw Error("Image URL https:// se shuru hona chahiye");
+
+const data={
+name,
+price:Number($("price").value)||0,
+category:$("category").value.trim(),
+description:$("description").value.trim(),
+imageUrl,
+updatedAt:serverTimestamp()
+};
+
+if(editId){
+await updateDoc(doc(db,"products",editId),data);
+}else{
+await addDoc(collection(db,"products"),{
+...data,createdAt:serverTimestamp()
+});
+}
+editId=null;
+["name","price","category","description","imageUrl"].forEach(id=>$(id).value="");
+$("msg").textContent="Product Saved Successfully!";
+loadProducts();
+}catch(e){$("msg").textContent=e.message}
+};
+
+async function loadProducts(){
+try{
+const snap=await getDocs(collection(db,"products"));
+$("products").innerHTML="";
+snap.forEach(item=>{
+const p=item.data();
+const div=document.createElement("div");
+div.className="product";
+const title=document.createElement("b");
+title.textContent=p.name||"Product";
+div.appendChild(title);
+if(p.imageUrl){
+const img=document.createElement("img");
+img.src=p.imageUrl;
+div.appendChild(img);
+}
+const detail=document.createElement("p");
+detail.textContent="₹"+(p.price||0)+" | "+(p.category||"");
+div.appendChild(detail);
+
+const edit=document.createElement("button");
+edit.textContent="Edit";
+edit.onclick=()=>{
+editId=item.id;
+$("name").value=p.name||"";
+$("price").value=p.price||"";
+$("category").value=p.category||"";
+$("description").value=p.description||"";
+$("imageUrl").value=p.imageUrl||"";
+window.scrollTo(0,0);
+};
+div.appendChild(edit);
+
+const del=document.createElement("button");
+del.textContent="Delete";
+del.style.background="#b42318";
+del.onclick=async()=>{
+if(confirm("Delete this product?")){
+await deleteDoc(doc(db,"products",item.id));
+loadProducts();
+}
+};
+div.appendChild(del);
+$("products").appendChild(div);
+});
+}catch(e){$("products").textContent=e.message}
+}
+</script>
+</body>
+</html>
